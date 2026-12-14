@@ -1,0 +1,49 @@
+name: Validate Skills & Scripts
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check bash & python3 versions
+        shell: /bin/bash {0}
+        run: |
+          /bin/bash --version | head -n 1
+          python3 --version
+
+      - name: Syntax-check shell scripts under /bin/bash
+        shell: /bin/bash {0}
+        run: |
+          for f in skills/tenn-dev/scripts/preflight_phase5.sh tests/test_tenn_dev.sh tests/test_claude_bridge.sh; do
+            /bin/bash -n "$f" || exit 1
+          done
+
+      - name: Syntax-check Python scripts (Python 3.9+ AST & compile)
+        shell: /bin/bash {0}
+        run: |
+          python3 -B -c "import ast, pathlib, sys; src = pathlib.Path(sys.argv[1]).read_text(encoding='utf-8'); ast.parse(src, filename=sys.argv[1], feature_version=(3, 9)); compile(src, sys.argv[1], 'exec')" skills/claude-bridge/scripts/claude_worker.py
+
+      - name: Run agentskills.io validator and tenn-dev unit tests
+        shell: /bin/bash {0}
+        run: /bin/bash tests/test_tenn_dev.sh
+
+      - name: Run claude-bridge unit tests
+        shell: /bin/bash {0}
+        run: /bin/bash tests/test_claude_bridge.sh
